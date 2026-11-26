@@ -33,6 +33,15 @@ def run(*args):
     subprocess.run(args, cwd=APP, check=True)
 
 
+def sdk_tool(tools, name):
+    """Resolve a build-tools executable on Windows (.bat) as well as Linux/macOS."""
+    for suffix in (".bat", ".exe", ""):
+        path = tools / (name + suffix)
+        if path.exists():
+            return str(path)
+    raise SystemExit(f"Missing build tool {tools / name}")
+
+
 def download(url, checksum):
     directory = OUT / "dependencies"
     directory.mkdir(exist_ok=True)
@@ -125,10 +134,10 @@ def main():
         generated.mkdir()
         compiled = tmp / "compiled"
         compiled.mkdir()
-        run(tools / "aapt2", "compile", "--dir", tmp / "res", "-o", compiled)
+        run(sdk_tool(tools, "aapt2"), "compile", "--dir", tmp / "res", "-o", compiled)
         package = tmp / "base.apk"
         debug_flags = [] if args.unsigned_release else ["--debug-mode"]
-        run(tools / "aapt2", "link", *debug_flags, "-I", platform, "--manifest", APP / "AndroidManifest.xml",
+        run(sdk_tool(tools, "aapt2"), "link", *debug_flags, "-I", platform, "--manifest", APP / "AndroidManifest.xml",
             "--java", generated, "--extra-packages", "com.google.zxing.client.android",
             "-o", package, *sorted(compiled.glob("*.flat")))
         java = host / "java/dev/gpui/mobile"
@@ -146,7 +155,7 @@ def main():
             apk.write(native, "lib/arm64-v8a/" + native.name)
             apk.write(APP.parents[1] / "crates/paxri-ui/fonts/OFL.txt", "assets/licenses/terminal-symbols-ofl.txt")
         aligned = tmp / "aligned.apk"
-        run(tools / "zipalign", "-f", "4", package, aligned)
+        run(sdk_tool(tools, "zipalign"), "-f", "4", package, aligned)
         if args.unsigned_release:
             output = OUT / f"{APK_BASENAME}-unsigned.apk"
             aligned.replace(output)
@@ -159,8 +168,8 @@ def main():
             output = DIST / f"{APK_BASENAME}.apk"
             with tempfile.TemporaryDirectory(prefix=".sign-", dir=DIST) as staging:
                 signed = Path(staging) / output.name
-                run(tools / "apksigner", "sign", "--ks", key, "--ks-pass", "pass:android", "--out", signed, aligned)
-                run(tools / "apksigner", "verify", signed)
+                run(sdk_tool(tools, "apksigner"), "sign", "--ks", key, "--ks-pass", "pass:android", "--out", signed, aligned)
+                run(sdk_tool(tools, "apksigner"), "verify", signed)
                 signed.replace(output)
     print(output)
 
