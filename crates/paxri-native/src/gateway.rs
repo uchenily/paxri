@@ -177,6 +177,11 @@ impl NativeTransport {
     pub fn current_ticket(&self) -> EndpointTicket {
         EndpointTicket::new(self.endpoint.addr())
     }
+
+    /// Publishes the endpoint's own address whenever its direct addresses or home relay change.
+    pub fn subscribe_addr(&self) -> impl iroh::Watcher<Value = EndpointAddr> + use<> {
+        self.endpoint.watch_addr()
+    }
 }
 
 pub async fn start(

@@ -15,7 +15,7 @@ mod platforms;
 mod settings;
 use settings::SettingsFile;
 use paxri_control::{Command, ControlListener, ControlStream, ForwardStatus, PeerStatus, Status};
-use paxri_native::gateway::NativeTransport;
+use paxri_native::{Watcher as _, gateway::NativeTransport};
 mod reverse;
 mod streams;
 mod terminal;
@@ -885,6 +885,7 @@ async fn run(
     let mut peer_changes = transport.subscribe_peer_changes();
     peer_changes.mark_changed();
     let mut device_info = transport.subscribe_device_info();
+    let mut local_addr = transport.subscribe_addr();
     let mut gateway = Gateway {
         active_native: config.native.clone(),
         user_managed: options.user_managed,
@@ -954,6 +955,26 @@ async fn run(
             Some(ticket) = peer_addresses.recv() => {
                 if let Err(err) = gateway.lock().await.update_peer_ticket(ticket) {
                     eprintln!("Saving peer addresses: {err:#}");
+                }
+            }
+            Ok(_) = local_addr.updated() => {
+                // The gateway's home relay changed after startup. A pairing code minted
+                // on the old relay can no longer be met, so refresh it automatically.
+                let mut state = gateway.lock().await;
+                let current = state.transport.current_ticket();
+                let stale = state
+                    .config
+                    .pairing_code
+                    .as_deref()
+                    .and_then(|code| paxri_native::gateway::pairing::Invitation::parse(code).ok())
+                    .is_some_and(|saved| {
+                        saved.ticket.endpoint_addr().relay_urls().next()
+                            != current.endpoint_addr().relay_urls().next()
+                    });
+                if stale {
+                    if let Err(err) = state.refresh_pairing(&current) {
+                        eprintln!("Refreshing the pairing code after a relay change: {err:#}");
+                    }
                 }
             }
             Some(request) = pair_requests.recv() => {

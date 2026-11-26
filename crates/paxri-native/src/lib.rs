@@ -11,6 +11,7 @@ use iroh::{
     endpoint::{Connection, presets},
     protocol::{AcceptError, ProtocolHandler, Router},
 };
+pub use iroh::Watcher;
 pub use iroh_tickets::endpoint::EndpointTicket;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},

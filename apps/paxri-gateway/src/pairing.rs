@@ -158,11 +158,20 @@ impl Gateway {
     pub(super) async fn init_pairing(&mut self) -> Result<()> {
         if let Some(code) = &self.config.pairing_code {
             let saved = Invitation::parse(code)?;
+            let saved_addr = saved.ticket.endpoint_addr();
             ensure!(
-                saved.ticket.endpoint_addr().id.to_string() == self.transport.id(),
+                saved_addr.id.to_string() == self.transport.id(),
                 "Saved pairing code belongs to another device. Refresh the code."
             );
             self.pairing.token = Some(saved.token);
+            // A saved code embeds the relay that was live when it was minted. A
+            // configured relay change (or relay selection drift) leaves it pointing
+            // at a relay this gateway no longer answers on, so refresh it.
+            let current = self.transport.current_ticket();
+            let stale = saved_addr.relay_urls().next() != current.endpoint_addr().relay_urls().next();
+            if stale {
+                self.refresh_pairing(&current)?;
+            }
             return Ok(());
         }
         let ticket = self
